@@ -1,0 +1,59 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Queue deploys instead of cancelling one mid-push.
+concurrency:
+  group: deploy-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot
+        uses: ./.github/actions/setup-godot
+
+      - name: Check project scripts
+        run: |
+          set -o pipefail
+          godot --headless --path . --quit 2>&1 | tee "$RUNNER_TEMP/godot-check.log"
+          if grep -q "SCRIPT ERROR" "$RUNNER_TEMP/godot-check.log"; then
+            echo "::error::Script errors detected during project check"
+            exit 1
+          fi
+
+      - name: Export Web build
+        run: |
+          mkdir -p "$RUNNER_TEMP/web-export"
+          godot --headless --path . --export-release "Web" "$RUNNER_TEMP/web-export/index.html"
+
+      - name: Publish to web-release branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin web-release:refs/remotes/origin/web-release
+          WORKTREE="$RUNNER_TEMP/web-release"
+          git worktree add "$WORKTREE" origin/web-release
+          # Replace the generated export files while keeping branch history.
+          find "$WORKTREE" -maxdepth 1 -type f -name 'index.*' -delete
+          cp -R "$RUNNER_TEMP/web-export/." "$WORKTREE/"
+          touch "$WORKTREE/.nojekyll"
+          git -C "$WORKTREE" add -A
+          if git -C "$WORKTREE" diff --cached --quiet; then
+            echo "No web build changes to publish."
+          else
+            git -C "$WORKTREE" commit -m "Deploy web build from ${{ github.sha }}"
+            git -C "$WORKTREE" push origin HEAD:web-release
+          fi
+          echo "Published to https://olgabiro.github.io/kwazy-catcakes/" >> "$GITHUB_STEP_SUMMARY"

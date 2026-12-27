@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v1.0.0)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot
+        uses: ./.github/actions/setup-godot
+
+      - name: Check project scripts
+        run: |
+          set -o pipefail
+          godot --headless --path . --quit 2>&1 | tee "$RUNNER_TEMP/godot-check.log"
+          if grep -q "SCRIPT ERROR" "$RUNNER_TEMP/godot-check.log"; then
+            echo "::error::Script errors detected during project check"
+            exit 1
+          fi
+
+      - name: Export builds
+        run: |
+          set -euo pipefail
+          BUILD_DIR="$RUNNER_TEMP/build"
+          mkdir -p "$BUILD_DIR/web" "$BUILD_DIR/windows" "$BUILD_DIR/macos"
+          godot --headless --path . --export-release "Web" "$BUILD_DIR/web/index.html"
+          godot --headless --path . --export-release "Windows Desktop" "$BUILD_DIR/windows/kwazy-catcakes.exe"
+          godot --headless --path . --export-release "macOS" "$BUILD_DIR/macos/kwazy-catcakes.zip"
+          (cd "$BUILD_DIR/web" && zip -q -r "$BUILD_DIR/kwazy-catcakes-web.zip" .)
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            --title "$RELEASE_TAG" \
+            --generate-notes \
+            "$RUNNER_TEMP/build/kwazy-catcakes-web.zip" \
+            "$RUNNER_TEMP/build/windows/kwazy-catcakes.exe" \
+            "$RUNNER_TEMP/build/macos/kwazy-catcakes.zip"

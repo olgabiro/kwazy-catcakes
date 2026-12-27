@@ -1,0 +1,61 @@
+name: Set up Godot
+description: Install Godot and the export templates needed for CI builds
+
+inputs:
+  version:
+    description: Godot version (e.g. 4.8.stable)
+    required: false
+    default: 4.8.stable
+
+runs:
+  using: composite
+  steps:
+    - name: Install system libraries
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends \
+          libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libasound2
+
+    - name: Cache export templates archive
+      id: templates-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/godot-export-templates.tpz
+        key: godot-export-templates-${{ inputs.version }}-v1
+
+    - name: Install Godot
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        VERSION_TAG="${GODOT_VERSION%.stable}-stable"
+        curl -fsSL -o "$RUNNER_TEMP/godot.zip" \
+          "https://github.com/godotengine/godot/releases/download/${VERSION_TAG}/Godot_v${VERSION_TAG}_linux.x86_64.zip"
+        unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+        chmod +x "$RUNNER_TEMP/godot-bin"/Godot_v*_linux.x86_64
+        sudo install -m 0755 "$RUNNER_TEMP/godot-bin"/Godot_v*_linux.x86_64 /usr/local/bin/godot
+        godot --version
+
+    - name: Install export templates
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        VERSION_TAG="${GODOT_VERSION%.stable}-stable"
+        if [ ! -f "$RUNNER_TEMP/godot-export-templates.tpz" ]; then
+          curl -fsSL -o "$RUNNER_TEMP/godot-export-templates.tpz" \
+            "https://github.com/godotengine/godot/releases/download/${VERSION_TAG}/Godot_v${VERSION_TAG}_export_templates.tpz"
+        fi
+        TEMPLATES_DIR="$HOME/.local/share/godot/export_templates/$GODOT_VERSION"
+        mkdir -p "$TEMPLATES_DIR" "$RUNNER_TEMP/godot-templates"
+        # Web (single-threaded), Windows x86_64, and macOS match the presets in export_presets.cfg.
+        unzip -q -o "$RUNNER_TEMP/godot-export-templates.tpz" \
+          'templates/web_nothreads_release.zip' \
+          'templates/web_nothreads_debug.zip' \
+          'templates/windows_release_x86_64.exe' \
+          'templates/macos.zip' \
+          -d "$RUNNER_TEMP/godot-templates"
+        cp "$RUNNER_TEMP/godot-templates/templates/"* "$TEMPLATES_DIR/"
