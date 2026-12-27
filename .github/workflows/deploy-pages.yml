@@ -23,10 +23,12 @@ jobs:
       - name: Set up Godot
         uses: ./.github/actions/setup-godot
 
-      - name: Check project scripts
+      - name: Import assets and check project scripts
         run: |
           set -o pipefail
-          godot --headless --path . --quit 2>&1 | tee "$RUNNER_TEMP/godot-check.log"
+          # The editor pass creates .godot/ (imported resources + global class cache)
+          # before checking scripts; --quit alone exits before that on a fresh checkout.
+          godot --headless --editor --path . --quit 2>&1 | tee "$RUNNER_TEMP/godot-check.log"
           if grep -q "SCRIPT ERROR" "$RUNNER_TEMP/godot-check.log"; then
             echo "::error::Script errors detected during project check"
             exit 1
