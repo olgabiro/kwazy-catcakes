@@ -33,6 +33,9 @@ jobs:
             exit 1
           fi
 
+      - name: Run headless tests
+        run: godot --headless --path . --script res://tests/run_tests.gd
+
       - name: Export builds
         run: |
           set -euo pipefail
