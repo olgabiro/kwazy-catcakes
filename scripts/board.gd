@@ -3,6 +3,7 @@ class_name Board
 
 signal score_changed(v:int)
 signal hearts_changed(v:int)
+signal combo_changed(depth:int)
 signal explosion(v:Vector2)
 signal game_over
 
@@ -138,36 +139,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and not event.pressed:
 		is_dragging = false
 
-func _clear_and_cascade(initial: Array) -> void:
-	var to_clear := MatchDetector.clear_positions(initial)
-	# explosion if 3+ cats in a matched group
-	var cat_count := 0
-	for p in to_clear:
-		var t: Tile = grid.get_cell(p) as Tile
-		if t and t.is_cat():
-			cat_count += 1
-	if cat_count >= 3:
-		# show explosion particles and add neighbors around each cat
-		for p in to_clear:
-			var tcat: Tile = grid.get_cell(p) as Tile
-			if tcat and tcat.is_cat():
-				emit_signal("explosion", grid_to_pixel(p))
-				for nx in range(p.x-1, p.x+2):
-					for ny in range(p.y-1, p.y+2):
-						var q := Vector2i(nx,ny)
-						if grid.in_bounds(q):
-							to_clear.append(q)
-		hearts -= 1
+func _clear_and_cascade(initial: Array, chain_depth: int = 1) -> void:
+	var plan := MatchResolver.plan(grid, initial, chain_depth)
+	if chain_depth >= 2:
+		emit_signal("combo_changed", chain_depth)
+	for origin in plan.explosion_origins:
+		emit_signal("explosion", grid_to_pixel(origin))
+	if plan.hearts_lost > 0:
+		hearts = maxi(hearts - plan.hearts_lost, 0)
 		emit_signal("hearts_changed", hearts)
-	to_clear = MatchDetector.unique_positions(to_clear)
 	# pop and delete
-	for t in grid.clear(to_clear):
+	for t in grid.clear(plan.positions):
 		var tile: Tile = t as Tile
 		if tile:
 			tile.pop()
-			score += 10
-			emit_signal("score_changed", score)
 			tile.queue_free()
+	score += plan.score_gained
+	emit_signal("score_changed", score)
 	await get_tree().create_timer(0.25).timeout
 	# gravity and refill
 	for move in grid.collapse():
@@ -189,7 +177,7 @@ func _clear_and_cascade(initial: Array) -> void:
 	await get_tree().create_timer(0.15).timeout
 	var next := grid.find_matches()
 	if not next.is_empty():
-		await _clear_and_cascade(next)
+		await _clear_and_cascade(next, chain_depth + 1)
 
 func _spawn_explosion(pos: Vector2) -> void:
 	audio_stream_player.play()

@@ -102,3 +102,24 @@ func run_async(tree: SceneTree) -> void:
 		if c is CPUParticles2D:
 			after_wait += 1
 	check(after_wait == 0, "All explosion particles freed after lifetime (had %d)" % before_particles)
+
+	# Combo HUD reflects cascade depth.
+	var combo_label: Label = main.get_node("CanvasLayer/HUD/Combo") as Label
+	main._on_combo_changed(3)
+	check(combo_label.text == "Combo x3!", "Combo HUD shows chain multiplier")
+	main._on_combo_changed(1)
+	check(combo_label.text == "", "Combo HUD clears on base chain depth")
+
+	# A run of 3 cats detonates, costs a heart, and clears their neighbors.
+	for x in range(3):
+		var t: Tile = board.grid.get_cell(Vector2i(x, 0)) as Tile
+		t.set_type(Tile.TYPE_CAT)
+	var before_cat_score := board.score
+	var before_cat_hearts := board.hearts
+	var explosions: Array[int] = []
+	board.explosion.connect(func(_pos: Vector2): explosions.append(1))
+	board._clear_and_cascade(board.grid.find_matches())
+	check(explosions.size() >= 3, "3-cat run triggers explosion VFX (got %d)" % explosions.size())
+	check(board.hearts <= before_cat_hearts - 1, "cat explosion costs a heart")
+	check(board.score > before_cat_score, "cat explosion awards combo-scaled score")
+	await tree.create_timer(0.5).timeout

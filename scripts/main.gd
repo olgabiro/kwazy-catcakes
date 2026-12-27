@@ -4,6 +4,9 @@ extends Node2D
 @onready var score_label: Label = $CanvasLayer/HUD/Score
 @onready var hearts_label: Label = $CanvasLayer/HUD/Hearts
 @onready var max_score_label: Label = $CanvasLayer/HUD/MaxScore
+@onready var combo_label: Label = $CanvasLayer/HUD/Combo
+
+var combo_tween: Tween = null
 
 func _ready() -> void:
 	# Theme
@@ -16,10 +19,12 @@ func _ready() -> void:
 	var emoji_font = load("res://assets/fonts/NotoColorEmoji.ttf")
 	hearts_label.add_theme_font_override("font", emoji_font)
 	max_score_label.text = "Max: " + str(Game.max_score)
+	combo_label.add_theme_color_override("font_color", Color.from_string(str(colors.get("primary-yellow", "#FFD93D")), Color.YELLOW))
 	_layout_board()
 	# Connect signals
 	board.score_changed.connect(_on_score_changed)
 	board.hearts_changed.connect(_on_hearts_changed)
+	board.combo_changed.connect(_on_combo_changed)
 	board.game_over.connect(_on_game_over)
 
 func _on_score_changed(v:int) -> void:
@@ -28,6 +33,18 @@ func _on_score_changed(v:int) -> void:
 	max_score_label.text = "Max: " + str(max_score)
 	Game.max_score = max_score
 	
+
+func _on_combo_changed(depth:int) -> void:
+	if depth < 2:
+		combo_label.text = ""
+		return
+	combo_label.text = "Combo x%d!" % depth
+	combo_label.modulate.a = 1.0
+	if combo_tween and combo_tween.is_running():
+		combo_tween.kill()
+	combo_tween = create_tween()
+	combo_tween.tween_interval(0.8)
+	combo_tween.tween_property(combo_label, "modulate:a", 0.0, 0.5)
 
 func _on_hearts_changed(v:int) -> void:
 	var lost := maxi(Board.START_HEARTS - v, 0)
