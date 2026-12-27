@@ -19,6 +19,8 @@ var hearts := START_HEARTS
 var is_dragging := false
 var drag_start := Vector2.ZERO
 var drag_threshold := 18.0
+var is_busy := false
+var is_game_over := false
 
 @onready var audio_stream_player: AudioStreamPlayer2D = $AudioStreamPlayer2D
 
@@ -49,7 +51,6 @@ func _init_grid() -> void:
 				t.randomize_type(rng)
 			t.clicked.connect(_on_tile_clicked)
 			t.scratched.connect(_on_tile_scratched)
-			t.explosion.connect(_spawn_explosion)
 			grid[x].append(t)
 
 func grid_to_pixel(g: Vector2i) -> Vector2:
@@ -58,6 +59,8 @@ func grid_to_pixel(g: Vector2i) -> Vector2:
 	return Vector2(round(p.x), round(p.y))
 
 func _on_tile_clicked(t: Tile) -> void:
+	if is_busy or is_game_over:
+		return
 	var mouse := get_viewport().get_mouse_position()
 	if selected == null or t != selected:
 		if selected:
@@ -72,10 +75,10 @@ func _on_tile_clicked(t: Tile) -> void:
 	selected = null
 	is_dragging = false
 
-func _is_adjacent(a: Vector2i, b: Vector2i) -> bool:
-	return abs(a.x-b.x) + abs(a.y-b.y) == 1
-
 func _perform_swap(a: Tile, b: Tile) -> void:
+	if is_busy or is_game_over:
+		return
+	is_busy = true
 	# swap in grid
 	var ga := a.grid_pos
 	var gb := b.grid_pos
@@ -96,20 +99,25 @@ func _perform_swap(a: Tile, b: Tile) -> void:
 		b.set_grid_pos(gb)
 		_animate_move(a)
 		_animate_move(b)
+		is_busy = false
 		return
 
 	# Cats get angry if moved
 	if a.is_cat(): a.make_angry()
 	if b.is_cat(): b.make_angry()
-	_clear_and_cascade(matched)
-	if hearts <= 0:
+	await _clear_and_cascade(matched)
+	if hearts <= 0 and not is_game_over:
+		is_game_over = true
 		emit_signal("game_over")
+	is_busy = false
 
 func _animate_move(t: Tile) -> void:
 	var target := grid_to_pixel(t.grid_pos)
 	create_tween().tween_property(t, "position", target, 0.16)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_busy or is_game_over:
+		return
 	if event is InputEventMouseMotion and is_dragging and selected != null:
 		var motion := event as InputEventMouseMotion
 		var mouse: Vector2 = motion.position
@@ -150,19 +158,25 @@ func _find_matches() -> Array[Vector2i]:
 		var run_len := 0
 		for x in range(COLS):
 			var t: Tile = grid[x][y] as Tile
-			if t != null:
-				var tp := t.type
-				if t.to_delete:
-					to_clear.append(Vector2i(x, y))
-				if tp == run_type:
-					run_len += 1
-				else:
-					if run_len >= 3:
-						for rx in range(run_start, run_start+run_len):
-							to_clear.append(Vector2i(rx, y))
-					run_type = tp
-					run_start = x
-					run_len = 1
+			if t == null:
+				if run_len >= 3:
+					for rx in range(run_start, run_start+run_len):
+						to_clear.append(Vector2i(rx, y))
+				run_type = -1
+				run_len = 0
+				continue
+			var tp := t.type
+			if t.to_delete:
+				to_clear.append(Vector2i(x, y))
+			if tp == run_type:
+				run_len += 1
+			else:
+				if run_len >= 3:
+					for rx in range(run_start, run_start+run_len):
+						to_clear.append(Vector2i(rx, y))
+				run_type = tp
+				run_start = x
+				run_len = 1
 		# tail
 		if run_len >= 3:
 			for rx in range(run_start, run_start+run_len):
@@ -174,17 +188,23 @@ func _find_matches() -> Array[Vector2i]:
 		var run_len := 0
 		for y in range(ROWS):
 			var t: Tile = grid[x][y] as Tile
-			if t != null:
-				var tp := t.type
-				if tp == run_type:
-					run_len += 1
-				else:
-					if run_len >= 3:
-						for ry in range(run_start, run_start+run_len):
-							to_clear.append(Vector2i(x, ry))
-					run_type = tp
-					run_start = y
-					run_len = 1
+			if t == null:
+				if run_len >= 3:
+					for ry in range(run_start, run_start+run_len):
+						to_clear.append(Vector2i(x, ry))
+				run_type = -1
+				run_len = 0
+				continue
+			var tp := t.type
+			if tp == run_type:
+				run_len += 1
+			else:
+				if run_len >= 3:
+					for ry in range(run_start, run_start+run_len):
+						to_clear.append(Vector2i(x, ry))
+				run_type = tp
+				run_start = y
+				run_len = 1
 		if run_len >= 3:
 			for ry in range(run_start, run_start+run_len):
 				to_clear.append(Vector2i(x, ry))
@@ -195,19 +215,19 @@ func _clear_and_cascade(initial: Array[Vector2i]) -> void:
 	# explosion if 3+ cats in a matched group
 	var cat_count := 0
 	for p in to_clear:
-		if grid[p.x][p.y].is_cat():
+		var t: Tile = grid[p.x][p.y] as Tile
+		if t and t.is_cat():
 			cat_count += 1
 	if cat_count >= 3:
-		
 		# show explosion particles at cat positions
 		for p in initial:
 			var tcat: Tile = grid[p.x][p.y] as Tile
 			if tcat and tcat.is_cat():
 				emit_signal("explosion", grid_to_pixel(p))
-				
 		# add neighbors around each cat
 		for p in initial:
-			if grid[p.x][p.y].is_cat():
+			var tcat: Tile = grid[p.x][p.y] as Tile
+			if tcat and tcat.is_cat():
 				for nx in range(p.x-1, p.x+2):
 					for ny in range(p.y-1, p.y+2):
 						var q := Vector2i(nx,ny)
@@ -250,13 +270,11 @@ func _clear_and_cascade(initial: Array[Vector2i]) -> void:
 			grid[x][y] = t
 			t.clicked.connect(_on_tile_clicked)
 			t.scratched.connect(_on_tile_scratched)
-			t.fit_to(TILE_SIZE * 0.9)
-			t.explosion.connect(_spawn_explosion)
 			_animate_move(t)
 	await get_tree().create_timer(0.15).timeout
 	var next := _find_matches()
 	if next.size() > 0:
-		_clear_and_cascade(next)
+		await _clear_and_cascade(next)
 
 func _unique_positions(arr: Array[Vector2i]) -> Array[Vector2i]:
 	var d := {}
@@ -281,12 +299,16 @@ func _spawn_explosion(pos: Vector2) -> void:
 	p.position = pos
 	p.texture = Sprites.kaboom()
 	add_child(p)
+	# Free the one-shot particle node once its lifetime has elapsed.
+	get_tree().create_timer(p.lifetime + 0.1).timeout.connect(p.queue_free)
 
 func _in_bounds(p: Vector2i) -> bool:
 	return p.x>=0 and p.y>=0 and p.x<COLS and p.y<ROWS
 
-func _on_tile_scratched() -> void:
+func _on_tile_scratched(tile: Tile) -> void:
+	_spawn_explosion(tile.position)
 	hearts -= 1
 	emit_signal("hearts_changed", hearts)
-	if hearts <= 0:
+	if hearts <= 0 and not is_game_over:
+		is_game_over = true
 		emit_signal("game_over")

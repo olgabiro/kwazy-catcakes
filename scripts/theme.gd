@@ -10,11 +10,7 @@ func load_colors() -> void:
 	var path := "res://assets/colors.json"
 	if not FileAccess.file_exists(path):
 		push_warning("colors.json not found, using defaults")
-		colors = {
-			"bg": "#F1F1F1",
-			"accent": "#FFD93D",
-			"text": "#6A6A6A"
-		}
+		colors = {"highlight-white": "#F1F1F1", "shadow-blue": "#2D9CDB"}
 		return
 	var file := FileAccess.open(path, FileAccess.READ)
 	var text := file.get_as_text()
@@ -23,4 +19,4 @@ func load_colors() -> void:
 		colors = data
 	else:
 		push_warning("Invalid JSON in colors.json, using fallback")
-		colors = {"bg": "#F1F1F1", "accent": "#FFD93D", "text": "#7A7D8C"}
+		colors = {"highlight-white": "#F1F1F1", "shadow-blue": "#2D9CDB"}

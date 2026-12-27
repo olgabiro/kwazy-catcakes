@@ -2,8 +2,7 @@ extends Area2D
 class_name Tile
 
 signal clicked(tile: Tile)
-signal scratched
-signal explosion(v:Vector2)
+signal scratched(tile: Tile)
 
 const TYPE_CUPCAKE := 0
 const TYPE_DONUT := 1
@@ -38,13 +37,13 @@ func randomize_type(rng: RandomNumberGenerator, cat_chance := 0.07) -> void:
 		set_type(rng.randi_range(0, DESSERT_COUNT - 1))
 
 func make_angry() -> void:
-	if is_cat():
-		anger = clamp(anger + 1, 0, 3)
-		_refresh_texture()
-		if anger >= 3:
-			emit_signal("scratched")
-			emit_signal("explosion", position)
-			to_delete = true
+	if not is_cat() or to_delete:
+		return
+	anger = clamp(anger + 1, 0, 3)
+	_refresh_texture()
+	if anger >= 3:
+		to_delete = true
+		emit_signal("scratched", self)
 	
 func modulate_anger() -> void:
 	var r = 1.0 + 0.3 * anger

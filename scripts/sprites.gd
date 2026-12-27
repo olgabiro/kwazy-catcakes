@@ -1,9 +1,6 @@
 extends Node
 class_name Sprites
 
-const COLS := 3
-const ROWS := 3
-
 static func cat_happy() -> Texture2D:
 	return load("res://assets/sprites/kitten happy.png")
 	
@@ -22,8 +19,5 @@ static func dessert_textures() -> Array[Texture2D]:
 		load("res://assets/sprites/ice cream.png")
 	]
 
-static func dessert_texture(index:int) -> AtlasTexture:
+static func dessert_texture(index:int) -> Texture2D:
 	return dessert_textures()[index]
-
-static func random_dessert_index(rng: RandomNumberGenerator) -> int:
-	return rng.randi_range(0, dessert_textures().size() - 1)

@@ -1,3 +1,3 @@
 extends Node
 
-var max_score = 0
+var max_score: int = 0
