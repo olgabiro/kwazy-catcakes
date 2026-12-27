@@ -2,14 +2,6 @@ extends TestCase
 
 ## Unit tests for Grid data operations using lightweight fake cells (no nodes).
 
-class FakeCell extends RefCounted:
-	var type: int
-	var to_delete := false
-	var grid_pos: Vector2i
-
-	func _init(p_type: int) -> void:
-		type = p_type
-
 func _fill(g: Grid, rows: Array) -> void:
 	# Row-major literal layout: rows[y][x].
 	for y in range(g.rows):
