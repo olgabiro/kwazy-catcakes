@@ -79,7 +79,7 @@ func _on_game_over() -> void:
 	label.anchor_bottom = 1.0
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_color", Color.from_string("#2D9CDB", Color.FIREBRICK))
+	label.add_theme_color_override("font_color", Color.from_string("#B71C1C", Color.FIREBRICK))
 	label.add_theme_font_size_override("font_size", 70)
 	panel.add_child(label)
 
